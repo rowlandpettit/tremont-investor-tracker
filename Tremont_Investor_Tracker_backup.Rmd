@@ -1,0 +1,2841 @@
+---
+title: "Tremont Investor Database"
+author: "Rowland Pettit MD, PhD, MBA"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    theme: flatly
+    toc: false
+    toc_float: false
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(shiny)
+library(DT)
+library(dplyr)
+library(leaflet)
+library(sf)
+library(tigris)
+library(tidyverse)
+
+
+
+# Password
+password <- "tremont"
+
+#Create investor database - each row is one complete investor
+
+investor_database <- data.frame(
+  Name = character(0),
+  Contact_Name = character(0),
+  Email = character(0),
+  Status = character(0),
+  Type = character(0),
+  Fund_Description = character(0),
+  Notes = character(0),
+  Additional_Context = character(0),
+  Location = character(0),  # ADD THIS NEW LINE
+  stringsAsFactors = FALSE
+)
+
+# Add investors one by one - easy to find and edit individual entries
+investor_database <- rbind(investor_database,
+
+data.frame(
+  Name = "53 Stations",   
+  Contact_Name = "John Syme, Melissa Kandinata",   
+  Email = "john.syme@53stations.com, melissa@53stations.com",   
+  Status = "3-Target",   
+  Type = "6-Growth Stage",   
+  Fund_Description = "Chicago-based VC fund, Pritzker organization family office, $190M Fund 1 (towards end), Series A-B focus, $5-10M checks, can lead or follow",   
+  Notes = "",   
+  Additional_Context = "", Location = "Chicago, IL", # 53 Stations
+  stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "AIX Ventures",
+  Contact_Name = "Krish Ramadurai, Lucy Chong, Sara Tatman",
+  Email = "krish@aixventures.com, lucy@aixventures.com, sara@aixventures.com",
+  Status = "3-Target",
+  Type = "3-Seed Lead",
+  Fund_Description = "$202M Fund II (2024), AI-focused seed stage VC led by AI practitioners (Richard Socher, Pieter Abbeel, Christopher Manning, Anthony Goldbloom), pre-seed to seed, $1-5M checks (sweet spot $1-3M), can lead rounds, healthcare vertical expertise, portfolio includes Perplexity AI and Hugging Face",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Ascension Ventures", 
+  Contact_Name = "John Kuelper", 
+  Email = "jkuelper@ascensionventures.org", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "$1.3B AUM all-stages growth capital firm, invests for consortium of 13 independent health systems including Ascension, AdventHealth, Intermountain, Novant, OhioHealth. Network: 460+ hospitals, 5,000+ clinics, 25,000+ employed physicians, $100B annual revenue (~10% of US healthcare). Check sizes: average $10M, floor $5M, can lead or follow, no strong preferences.", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "St. Louis, MO",
+  stringsAsFactors = FALSE
+),
+
+data.frame(Name = "Kleiner Perkins", Contact_Name = "Beth Seidenberg", Email = "beth@kpcb.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$2B+ AUM, healthcare/AI focus, Series A-B leader, $5-50M checks", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Kleiner Perkins
+           stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "Third Rock Ventures",
+  Contact_Name = "Kevin Gillis",
+  Email = "info@thirdrockventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$3B+ life sciences fund, company creation model, Series A-C, $20-75M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "AlleyCorp", 
+  Contact_Name = "Alexi Nazem", 
+  Email = "alexi@alleycorp.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$500M+ multi-stage fund, NYC-based, software/deep tech/healthcare focus (healthtech and health services, no life sciences), pre-seed through Series A, leads rounds, sweet spot at seed with $5-6M first checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "SignalFire",
+  Contact_Name = "Yuanling Yuan",
+  Email = "yuanling@signalfire.com",
+  Status = "3-Target",  # Changed from "1-Hot" to "9-Passed"
+  Type = "2-Multistage Lead",
+  Fund_Description = "$3B AUM, $1B fresh powder, data-driven and AI native fund with proprietary Beacon platform, AI/enterprise focus, Series A-B, $5-25M typical checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE),
+
+data.frame(Name = "Andreessen Horowitz Bio", Contact_Name = "Vineeta Agarwala", Email = "vineeta@a16z.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$4.5B bio fund, digital health/life sciences, Series A-B, $5-50M checks", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Andreessen Horowitz Bio
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Sequoia Capital", Contact_Name = "Shaun Maguire", Email = "shaun@sequoiacap.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$8B+ flagship fund, enterprise/healthcare, Series A-B leader, $10-50M+ checks", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Sequoia Capital
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "GGV Capital", Contact_Name = "Glenn Solomon", Email = "glenn@ggvc.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$2.8B multi-stage fund, enterprise software/healthcare, Series A-B, $5-25M range", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # GGV Capital
+           stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "NEA",
+  Contact_Name = "Perry Wallack, Carmen Chang, Michael Li, Danielle Ezratty",
+  Email = "perry@nea.com, cchang@nea.com, mli@nea.com, dezratty@nea.com",
+  Status = "3-Target",
+  Type = "2-Multistage Lead",
+  Fund_Description = "Fund XVIII with $6.5B AUM, 50/50 split between tech and healthcare. Healthcare focus: 50% direct pharma/medtech, 50% digital health. Growth and VC investments, VC checks typically $15-30M range (can go smaller or larger). Portfolio includes Radiology Partners, Currant, Tribe, Marathon, Tempus AI. Focus on AI-native tools for healthcare services, pharma, providers, and payers.",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(Name = "8VC", Contact_Name = "Joe Lonsdale", Email = "joe@8vc.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$6B+ AUM, data/AI companies, Series A-B, $5-30M range", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # 8VC
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Redpoint Ventures", Contact_Name = "Satish Dharmaraj", Email = "satish@redpoint.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$1B+ fund, enterprise software, Series A-B leader, $5-25M checks", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Redpoint Ventures
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Precursor Ventures", Contact_Name = "Charles Hudson", Email = "charles@precursorvc.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$100M seed fund, pre-seed to Series A, $500K-3M range", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Precursor Ventures
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "First Round Capital", Contact_Name = "Dror Berman", Email = "dror@firstround.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$1B+ AUM, seed/Series A focus, $1-10M range", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # First Round Capital
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Uncork Capital", Contact_Name = "Jeff Clavier", Email = "jeff@uncorkcapital.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$200M seed-focused fund, enterprise software, $1-5M checks", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # Uncork Capital
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Venrock", Contact_Name = "Bryan Roberts", Email = "broberts@venrock.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$450M healthcare fund, digital health/life sciences, Series A-B, $3-20M range", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # Venrock
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "7wire Ventures", Contact_Name = "Glen Tullman", Email = "gtullman@7wire.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$400M healthcare IT fund, digital health focus, Series A, $3-15M range", Notes = "", Additional_Context = "", Location = "Chicago, IL", # 7wire Ventures
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Healthtech Capital", Contact_Name = "Nina Kjellson", Email = "nina@healthtechcapital.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$200M healthcare fund, digital health/medtech, Series A, $2-12M range", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Healthtech Capital
+           stringsAsFactors = FALSE),
+
+# AI Specialist VCs Missing
+data.frame(Name = "Coatue Management", Contact_Name = "Thomas Laffont", Email = "thomas@coatue.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$16B+ multi-stage fund, AI/enterprise focus, Series A-C, $10-100M+ range", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Coatue Management
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Data Collective", Contact_Name = "Zachary Bogue", Email = "zach@dcvc.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$1B+ data/AI fund, deep tech focus, Series A-B, $3-20M range", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # Data Collective
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "IA Ventures", Contact_Name = "Roger Ehrenberg", Email = "roger@iaventures.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$100M data/AI fund, enterprise focus, seed to Series A, $1-8M range", Notes = "", Additional_Context = "", Location = "New York, NY", # IA Ventures
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Microsoft Ventures", Contact_Name = "Peggy Johnson", Email = "peggyj@microsoft.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Microsoft CVC arm, AI/enterprise focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "Redmond, WA", # Microsoft Ventures
+           stringsAsFactors = FALSE),
+
+data.frame(Name = "Johnson & Johnson Innovation", Contact_Name = "Paul Stoffels", Email = "pstoffel@its.jnj.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "J&J CVC, healthcare innovation, digital health focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "New Brunswick, NJ", # Johnson & Johnson Innovation
+           stringsAsFactors = FALSE),
+                           
+data.frame(Name = "Wing", Contact_Name = "Ansu Satpathy", Email = "ansu@wing.vc", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$1B AUM, Series A-B healthcare fund, 10-20% ownership, $5-25M checks", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Wing
+           stringsAsFactors = FALSE),
+  
+  data.frame(Name = "DCVC", Contact_Name = "Jason Pontin", Email = "jason.pontin@dcvc.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$2.5B multi-stage fund, deep tech/data-centric companies, Series A+, $5-50M checks", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # DCVC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Khosla Ventures", Contact_Name = "Jun Jeon", Email = "jj@khoslaventures.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$1.4B fund, breakthrough technology focus, Series A-B, $2-25M initial checks", Notes = "", Additional_Context = "",Location = "Menlo Park, CA", # Khosla Ventures
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "MBX Capital",
+  Contact_Name = "Martin Gargaros",
+  Email = "martin.gargaros@mbxcapital.com",
+  Status = "3-Target",  # They're still engaged for potential participation
+  Type = "4-Quality Syndicate",  # Changed from "3-Seed Lead" since they can't lead    
+  Fund_Description = "Early-stage fund, pre-seed to Series A, human health/healthcare and sustainability focus, $500K-3M checks, can lead rounds",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",  # Corrected location
+  stringsAsFactors = FALSE
+),
+
+  data.frame(Name = "General Catalyst", Contact_Name = "Pranay Orugunta", Email = "porugunta@generalcatalyst.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$4.6B multi-stage fund, company creation focus, Seed to Growth, $1-150M range", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # General Catalyst
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "a16z", Contact_Name = "Sherman Leung", Email = "shermanleung@a16z.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$9.2B flagship fund, bio fund $2.2B, Series A-B focus, $5-50M typical", Notes = "", Additional_Context = "", 
+             Location = "Menlo Park, CA", # a16z
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Menlo VC", Contact_Name = "Johnny Hu", Email = "johnny@menlovc.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$450M fund, enterprise software/healthcare, Series A-B, $5-20M initial", Notes = "", Additional_Context = "", Location = "Menlo Park, CA", # Menlo VC
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Foresite", 
+  Contact_Name = "Shoman Kasbekar", 
+  Email = "shoman.kasbekar@foresitecapital.com", 
+  Status = "3-Target", 
+  Type = "1-Dream Lead", 
+  Fund_Description = "$969M healthcare-only fund, life sciences focus, Series A-C, $5-40M checks", 
+  Notes = "", 
+  Additional_Context = "", Location = "San Francisco, CA", # Foresite
+  stringsAsFactors = FALSE
+),
+
+  data.frame(Name = "Madrona", Contact_Name = "Joe Horsman", Email = "joe@madrona.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$300M Pacific NW focus, seed to growth, B2B software, $2-25M range", Notes = "", Additional_Context = "", Location = "Seattle, WA", # Madrona
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Bessemer", Contact_Name = "Morgan Cheatham", Email = "morgan@bvp.com", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$1.6B fund, cloud/healthcare focus, Series A-B leader, $5-25M initial", Notes = "", Additional_Context = "", Location = "Cambridge, MA", # Bessemer
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Lightspeed", 
+  Contact_Name = "Brenton Fargnoli (MD, Partner), Galym Imanbayev, Carmen Buenrostro (EA)", 
+  Email = "brenton@lsvp.com, galym@lsvp.com, carmen@lsvp.com", 
+  Status = "1-Hot",  # Changed from "3-Target" to "1-Hot" - scheduled meeting next week
+  Type = "1-Dream Lead", 
+  Fund_Description = "$7B+ AUM, consumer/enterprise, Series A-B leader, $5-25M initial", 
+  Notes = "Long relationship history through Modella (Jan-Mar 2025): Initial Modella pitch with CEO Jill, discussed PathChat FDA pathway, SlideSearch vectorized database, Judith computational bio agent. Brenton has 'lot of confidence' in Rowland. Modella passed as too early (pre-FDA), but wants to stay in touch. 4/10: NYC meeting planned. 8/22: Reconnected after Galym call (via Farzad/1984 intro). Discussed both Modella consulting and new Aevius incubation. 8/26: Meeting scheduled at Lightspeed NYC office (11:30am ET), hybrid with Galym joining. Strong partner-level interest in new venture beyond Modella.", 
+  Additional_Context = "Deep existing relationship; Partner explicitly stated confidence in Rowland ('I have a lot of confidence in you'); separate interest in Aevius incubation beyond Modella role; Galym connection via 1984 Ventures (Farzad); Anthony also in contact; NYC presence enables in-person meetings", 
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "GV", 
+  Contact_Name = "Anthony Philippakis (MD, PhD), Rob Wu, Maggie Moran", 
+  Email = "ap@gv.com, robwu@gv.com, margaretmoran@gv.com", 
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - active dialogue about incubation
+  Type = "1-Dream Lead", 
+  Fund_Description = "Google Ventures, $2.4B AUM, AI/healthcare focus, Series A-B, $3-25M. Offers 6-month incubation program with creative structures before full raise.", 
+  Notes = "5/12-6/5: Mentorship relationship established post-Modella (GV passed on Modella but 'LOT of back and forth', wants to revisit next round). 6/11: Attended Lightspeed/GV mixer. 7/15: Planning drinks with Faisal, Long, Anthony. 8/13: In-depth meeting discussing 3 paths: (1) Embedding-based search/retrieval - multimodal patient vectors for similarity search, pharma/payer/CRO access, HIPAA-excluded exchange; (2) Generative/predictive model - GPT-style for clinical prediction, trajectory simulation, AI doctor; (3) Foundation model hyperscalar - $50M+ compute play. Anthony offered 6-month incubation before full raise. 8/14: Team discussed incubation positively but concerned about 6-month timeline given space heating up and first-mover advantage. Need funding for MGH license execution ASAP. Anthony requested business plan, continuing dialogue on creative structures.", 
+  Additional_Context = "Strong mentorship relationship; Anthony explicitly offered continued mentoring; GV interested but exploring incubation vs direct investment; team values GV's experienced team but timing is critical consideration; need to balance incubation benefits with speed to market; Faisal's lab provides research resources but need dedicated compute/ML operators for comprehensive multimodal models", 
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Arch Ventures", Contact_Name = "Keith Crandell", Email = "", Status = "3-Target", Type = "1-Dream Lead", Fund_Description = "$3B+ AUM, life sciences focus, therapeutics heavy, Series A-C, $5-50M", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # Arch Ventures
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Artis Ventures",  # Note: Full firm name is "ARTIS Ventures"
+  Contact_Name = "Omair Khan (Partner)",
+  Email = "ok@av.co",
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - had in-person meeting
+  Type = "3-Seed Lead",
+  Fund_Description = "$200M seed-focused fund, AI/ML specialization, $1-5M seed checks",
+  Notes = "8/21: In-person meeting at Postscript (499 Jackson St, SF) with Partner Omair Khan. Finally connected in person after prior outreach. Discussed Aevius approach and slide-free microscopy applications. 8/22: Follow-up exchange - Omair requested deck when ready, planning to reconnect week of Sept 1st or 8th for formal seed process kickoff. Omair interested in slide-free microscopy space for portfolio. Rowland offered to provide unbiased insights on deals Omair is evaluating. Strong personal connection established beyond business discussion. Cell: 847-785-9652.",
+  Additional_Context = "Partner-level engagement; AI/ML thesis aligns with Aevius multimodal approach; interest in computational pathology/slide-free microscopy creates technical synergy; mutual value exchange established (Rowland as domain expert advisor); targeting early September for formal process",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+ data.frame(
+  Name = "1984 Ventures", 
+  Contact_Name = "Farzad Soleimani", 
+  Email = "farzad@1984.vc", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "$50M early-stage fund, pre-seed to Series A, $500K-3M range, founder-friendly", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # 1984 Ventures
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Arkitekt Ventures", Contact_Name = "Pavan Choksi", Email = "pavan@arkitektventures.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$100M early-stage fund, B2B enterprise focus, Series A, $2-8M typical", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Arkitekt Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "FirstSpark Ventures", Contact_Name = "Sonal Pai", Email = "sonal@firstsparkventures.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$75M early-stage fund, healthcare/enterprise software, $1-5M seed/Series A", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # FirstSpark Ventures
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Factorial Fund",
+  Contact_Name = "Cage Zhong, Penny Deng",
+  Email = "cage.zhong@factorialfunds.com, penny.deng@factorialfunds.com",
+  Status = "3-Target",
+  Type = "3-Seed Lead",
+  Fund_Description = "$200M fund, B2B SaaS focus, seed to Series A, $1-10M range",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+  
+data.frame(
+  Name = "Yosemite Ventures", 
+  Contact_Name = "Kunal Shah, Matt Bettonville, Lauren Cantor", 
+  Email = "kunal.shah@yosemite.co, matt@yosemite.co, lauren@yosemite.co", 
+  Status = "3-Target",  # Changed from "4-Cold" to "2-Engaged" based on extensive DD
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$200M healthcare fund (Laurene Powell Jobs), cancer/precision medicine, $2-15M", 
+  Notes = "", 
+  Additional_Context = "",              
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Schooner Capital",   
+  Contact_Name = "Alex Manick, Carl Becker",   
+  Email = "amanick@schoonercapital.com, cbecker@schoonercapital.com",   
+  Status = "3-Target",   
+  Type = "4-Quality Syndicate",   
+  Fund_Description = "$150M healthcare IT fund, Series A-B focus, digital health, $3-12M range",   
+  Notes = "",   
+  Additional_Context = "",   
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Insight Partners", 
+  Contact_Name = "Adithya Sanjay, Robert Epstein", 
+  Email = "asanjay@insightpartners.com, repstein@insightpartners.com", 
+  Status = "3-Target",  # Changed from "2-Engaged" to "9-Passed" based on the email
+  Type = "6-Growth Stage", 
+  Fund_Description = "$20B AUM, growth-stage focus, ScaleUp program, $10-100M+ checks", 
+  Notes = "", 
+  Additional_Context = "",
+  Location = "New York, NY", 
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Fusion Fund", 
+  Contact_Name = "Lu Zhang (Founder/Managing Partner), Charlotte Xia, Ryan Taylor", 
+  Email = "luzhang@fusionfund.com, charlotte@fusionfund.com, ryant@fusionfund.com", 
+  Status = "3-Target",  # Changed from "4-Cold" to "3-Target" given new outreach
+  Type = "3-Seed Lead", 
+  Fund_Description = "$500M+ AUM, Fund IV $190M (2024, oversubscribed), AI-driven healthcare/enterprise/industrial focus, seed to Series A, $1-5M typical seed checks, can lead rounds. Portfolio includes Proscia (AI-enabled digital pathology, $37M Series C), Element Biosciences, Paradromics, You.com", 
+  Notes = "", 
+  Additional_Context = "",              
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Maverick Capital", Contact_Name = "Ambar", Email = "ambar.bhattacharyya@maverickcap.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$8B+ multi-strategy, Maverick Ventures arm, growth focus, $5-50M range", Notes = "", Additional_Context = "", Location = "New York, NY", # Maverick Capital
+             stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "Lux Capital",   
+  Contact_Name = "Shaq Vayda (Partner), David Yang, Max",   
+  Email = "shaquille.vayda@luxcapital.com, david.yang@luxcapital.com",   
+  Status = "1-Hot",   # Changed from "3-Target" to "1-Hot" - active engagement
+  Type = "2-Multistage Lead",   
+  Fund_Description = "$2B+ AUM, emerging tech/frontier science, Series A-B, $2-20M range",   
+  Notes = "7/23: Initial connect at event, discussed EHR integrations. 8/13: Scheduled coffee for 8/19. 8/19: In-person meeting at Lux SF office (Jackson Square), discussed Aevius GTM strategy: hospital-wide multimodal patient embeddings, HIPAA-safe embedding exchange, federated data broker architecture. Also met with Max re: virtual environment demonstrations. 8/20: Sent competitive landscape analysis (data brokers: IQVIA, Komodo, Dandelion, OMNY, Truveta; infra: Datavant, HealthVerity; specialized: Flatiron, Tempus, TriNetX/Paradigm, Citizen). Key differentiators: no record movement, local multimodal embeddings, only vectors leave hospital, perfect similarity without matching, disease progression as vector math. 8/21: Shaq response - interested in unique customer value prop for embeddings, watching alternative approaches (Citizen), awaiting MGB license completion. Planning mid-September follow-up to kick off seed raise properly. Direct Epic Clarity database approach resonates (vs API limitations).",   
+  Additional_Context = "Strong technical interest; partner-level engagement (Shaq recently promoted to Partner); focus on exact customer value for embeddings in targeted GTM; interested in MGB license progress; virtual environment demo concept from Max for pre-onboarding value demonstration",   
+  Location = "Menlo Park, CA", 
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "LDVP",
+  Contact_Name = "Qing Zhang",
+  Email = "Qing@ldvpartners.com",
+  Status = "3-Target",  # Changed from "9-Passed" to "2-Engaged" based on ongoing dialogue
+  Type = "3-Seed Lead",
+  Fund_Description = "$319M urban tech fund, AI/data platforms, Series A-B, $3-15M checks, can co-lead or syndicate",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Amplify", 
+  Contact_Name = "Elliot Hershberg, Tina (scheduler)", 
+  Email = "elliot@amplifypartners.com", 
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - had in-person meeting at their offices
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$300M technical infrastructure fund, developer tools, Series A, $2-15M", 
+  Notes = "7/23: Reconnected at Boston events, discussed incubation plans for fall. Elliot curious about directions. Modella update: $1.5M revenue booked, evolved GTM to services with API access. Amplify previously 'tools-averse'. 7/30: Shared Modella deck detailing GTM evolution: license FMs for cash (AZ deal done), research access platform, channel partners, enterprise deployment creating federated embedding space. Pathology only ~10% digitized in US (50% Europe), 2-3 year window to fill vacuum. 8/22: In-person meeting at Amplify offices Menlo Park. Presented complete clinical multimodal foundation model - converting entire patient records (notes, labs, path images) into unified PHI-free embeddings. GTM: deploy ~free at hospitals for pain points, capture embeddings at scale, become data exchange layer (pharma/payers/gov/researchers). Clever Epic workaround: use hospital-owned Clarity database (daily backup), become healthcare modernization partner helping migrate to cloud SQL/Snowflake (just did at MGH). Late Sept seed raise planned post-MGB exclusive option. Shared technical AI history writing project collaboration idea. Elliot spent weekend weeding/relaxing.", 
+  Additional_Context = "Strong personal rapport (casual weekend discussion); Elliot is a writer - potential collaboration on AI history piece; technical infrastructure focus aligns with Clarity database modernization approach; interested in incubation direction beyond Modella; planning continued dialogue for late September seed raise", 
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Atria Ventures", Contact_Name = "Chris Leiter", Email = "chris@atria.vc", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$50M early-stage fund, B2B software focus, seed to Series A, $1-5M", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Atria Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Verve", Contact_Name = "Rebecca Laurent", Email = "rebecca.laurent@verve-capital.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$200M European fund, Series A-B, enterprise software, $2-12M range", Notes = "", Additional_Context = "",Location = "Zurich, Switzerland", # Verve
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "KdT VC", Contact_Name = "Ketan Yerneni", Email = "cain@kdtvc.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$200M healthcare IT fund, Series A focus, digital health, $2-10M", Notes = "", Additional_Context = "", Location = "Austin, TX", # KdT VC
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Obvious Ventures", 
+  Contact_Name = "Rohan Ganesh, Jacqueline Young, McKenzie (scheduler)", 
+  Email = "rohan@obviousventures.com, jacqueline@obviousventures.com", 
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - had in-person meeting
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$270M impact fund, world-positive companies, Series A, $2-10M range", 
+  Notes = "7/23: Initial reconnect at Boston event, discussed tox path space (Axiom comp), Rowland's background (Harvard MGH pathology resident, KdT/Camford experience, consulting for Modella). 8/12: Scheduled meeting for 8/18-22 SF visit. 8/22: In-person meeting at Obvious offices (saw the rockets!). Presented Aevius overview: foundation model embedding entire patient records (all modalities) into unified vector space where disease progression is mathematically tractable. Key insight: embeddings preserve relational info while escaping HIPAA. GTM: fine-tune for hospital pain points, deploy free software, capture embeddings at scale, monetize as data exchange layer (pharma/payers/government/researchers). Infrastructure is venture-scalable standalone; later upsell to clinical apps (AI doctor, morning rounds, agentic orchestration) via frontier reasoning models. MGH model trained, seed raise starting in 2-3 weeks. 8/24: Rohan offered Hugging Face lead connection (pending), will keep in loop for seed raise.", 
+  Additional_Context = "Rowland physician-scientist background resonates; impact/world-positive angle aligns with Obvious thesis; offered strategic intro to Hugging Face contact; planning to stay engaged for seed raise in mid-September", 
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+ data.frame(Name = "Dimension", Contact_Name = "Zavain Dar, Nan Li (Founder/MP), Adam Goulburn (Founder), Reha Mathur", Email = "zavain@dimensioncap.com, nan@dimensioncap.com, adam@dimensioncap.com, reha@dimensioncap.com", Status = "2-Engaged", Type = "4-Quality Syndicate", Fund_Description = "$150M AI-focused fund, enterprise AI, Series A, $3-12M range, software x healthcare intersection expertise, SF/NYC presence", Notes = "LONG HISTORY: 12/4/24: SCGC Search intro to Adam Goulburn for venture role discussion. 12/12: Zoom with Adam, impressed with founding team quality, explored Boston-based role during residency completion. 12/19: Adam focused on West Coast hiring but praised Rowland ('how impressive you are'). 4/11/25: Reached out to Adam for NYC coffee, couldn't connect. 8/11-8/20: Connected with Nan Li (Founder/MP) for SF meeting during 8/18-22 visit. Nan traveling, attempted scheduling through Amy (EA). Meeting timing didn't work (only 2pm PT available, had conflict). Planning future meeting when Nan visits Boston. 8/25: NEW CHANNEL - Warm intro from Ketan Yerneni (KdT) to Zavain Dar (Partner). Ketan: Rowland is 'absolute killer physician and computational biologist'; Zavain operates at intersection of software x healthcare. Rowland in NYC week of 8/26, scheduling meeting for Tuesday 8/27 or end of week. Multiple touchpoints show strong mutual interest.", Additional_Context = "Multi-channel engagement across founding team (Adam, Nan, Zavain); explored employment opportunity first (Dec 2024); pivoted to investment relationship (Aug 2025); strong endorsements from both SCGC and KdT; bi-coastal presence (SF/NYC) enables flexibility; Amy Zhen (Sr EA) and Shayna Fischer (Sr EA) as scheduling contacts", Location = "New York, NY", # Dimension
+             stringsAsFactors = FALSE),
+
+  
+  data.frame(Name = "Innospark", Contact_Name = "Mark Legare", Email = "Jeff.knox@innospark.vc", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$100M healthcare fund, digital health focus, Series A, $2-8M range", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Innospark
+             stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "NfX", 
+  Contact_Name = "Anastasia Budinskaya", 
+  Email = "anastasia@nfx.com", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "$450M fund, network effects focus, pre-seed to Series A, $500K-5M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # NfX
+  stringsAsFactors = FALSE
+),
+
+data.frame(  Name = "Sante",   Contact_Name = "Michael Gutbrod, Mateo Vargas",   Email = "michael.gutbrod@sante.com, mateo.vargas@sante.com",   Status = "3-Target",   Type = "3-Seed Lead",   Fund_Description = "$100M healthcare fund, digital health focus, Series A, $2-8M range",   Notes = "",   Additional_Context = "",   Location = "Austin, TX", stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "Mangusta Capital", 
+  Contact_Name = "Kevin Jiang", 
+  Email = "kevin@mangustacap.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "New global VC firm (2024), $50M proprietary capital, $150M target over 5 years, AI and consumer disruption focus, early venture to growth stage, SF-based with Italian roots", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Mangusta Capital
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Modi Ventures", 
+  Contact_Name = "Sahir Ali", 
+  Email = "sahir.ali@modivc.com", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "$134M AUM across 2 funds, Houston-based (TMC Helix), tech+bio convergence focus, AI/medical tech/life sciences, early-stage, fund-of-funds + direct investments", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Houston, TX", # Modi Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Flare Capital",
+  Contact_Name = "Michael Greeley, Jonathon George, Margaret Malone",
+  Email = "michael@flarecapital.com, jon@flarecapital.com, margaret@flarecapital.com",
+  Status = "3-Target",  # Changed from "4-Cold" to "2-Engaged" since actively engaged
+  Type = "2-Multistage Lead",
+  Fund_Description = "$200M healthcare fund, digital health/services, Series A-B, $3-15M",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Springtide",
+  Contact_Name = "Claire Smith",
+  Email = "claire@springtide.com",
+  Status = "3-Target",
+  Type = "3-Seed Lead",
+  Fund_Description = "Early-stage seed fund, $1-5M checks, leads only, focuses on: (1) Traditional health tech - healthcare IT and SaaS with revenue traction, (2) Deep tech and life sciences - tech bio, devices, diagnostics, life sciences tools. Happy to syndicate with strategics.",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA", # Springtide
+  stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "Spero Ventures",
+  Contact_Name = "Nolan Shah",
+  Email = "nolan@spero.vc",
+  Status = "3-Target",
+  Type = "3-Seed Lead",
+  Fund_Description = "Early-stage VC founded 2018, $2-4M typical checks, prefers to lead/co-lead $3-10M rounds (late seed/Series A), reserves for follow-on. Focus: wellbeing, sustainability, learning/work/play. Healthcare vertical expertise through Nolan Shah. 72+ investments including Persist AI (pharma formulation).",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Burlingame, CA",
+  stringsAsFactors = FALSE),
+
+data.frame(Name = "Eisai Innovation", Contact_Name = "Kou Qin, Yoshi, Makiko", Email = "Kou_qin@eisaiinnovation.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Pharma CVC arm, digital health/oncology focus, strategic + financial", Notes = "", Additional_Context = "", 
+             Location = "Tokyo, Japan", # Eisai Innovation
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "MGB Ventures", Contact_Name = "Carl Berke", Email = "cberke@mgb.org", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Mass General Brigham CVC, healthcare innovation, strategic + financial", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # MGB Ventures
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Wndrco",   
+  Contact_Name = "Chonghao Huang",   
+  Email = "ch@wndrco.com",   
+  Status = "3-Target",  # Keeping as Engaged since they're still in discussions
+  Type = "4-Quality Syndicate",   
+  Fund_Description = "$300M multi-stage fund, seed to Series A, consumer/enterprise, $1.5M-25M",   
+  Notes = "",   
+  Additional_Context = "",   
+  Location = "San Francisco, CA",  
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Oncology Ventures",
+  Contact_Name = "Ben Freeberg; Khail Macadaeg (EA)",
+  Email = "ben@oncology.ventures, khail@oncology.ventures",
+  Status = "3-Target",
+  Type = "4-Quality Syndicate",
+  Fund_Description = "$30M seed-stage fund (Fund I closed 2024, oversubscribed), cancer-focused venture investing in data/IT/infrastructure startups. Does NOT invest in drugs, therapeutics, medical devices. Typical seed checks. 7+ portfolio companies including Gabbi, Health Universe, Reimagine Care. Founder Ben Freeberg is cancer survivor, former VP Optum Ventures.",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "HealthQuest Capital",
+  Contact_Name = "Neil R. Parikh, MD MBA; Witney Schneidman; Clara (scheduler)",
+  Email = "neil@hqcap.com",
+  Status = "3-Target",  # Updated to "1-Hot" as meeting is scheduled
+  Type = "6-Growth Stage",
+  Fund_Description = "$2B AUM growth equity firm, commercial-stage healthcare companies, medical devices/diagnostics/digital health/services, $20-100M typical, Fund III closed at $440M hard cap",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Redwood City, CA",  # Updated to firm HQ location
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Hatteras Venture Partners", 
+  Contact_Name = "Ben Scruggs", 
+  Email = "ben@hatterasvp.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$175M healthcare fund, 25yr track record, Series A focus, $1.5-5M range", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Durham, NC", # Hatteras Venture Partners
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Nina Capital", 
+  Contact_Name = "Marta Zanchi, Fiorela Kapllanaj, Kyle Sherrill", 
+  Email = "marta@nina.capital, fiorela@nina.capital", 
+  Status = "3-Target", 
+  Type = "5-Small Syndicate", 
+  Fund_Description = "$150M European fund, pre-seed to Series A, multiple rounds strategy, $500K-6M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Barcelona, Spain", # Nina Capital
+  stringsAsFactors = FALSE
+),
+  
+data.frame(
+  Name = "Translink Capital", 
+  Contact_Name = "Tiffany Huang", 
+  Email = "thuang@translinkcapital.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$400M cross-border fund, US-Asia bridge, Series A-B, $3-15M range", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Translink Capital
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Civilization Ventures", Contact_Name = "Sonia Setayesh", Email = "sonia@civilizationventures.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, frontier tech, seed to Series A, $500K-3M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Civilization Ventures
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Hawktail", 
+  Contact_Name = "Marko Spasic", 
+  Email = "marko@hawktail.com", 
+  Status = "2-Engaged",  # Changed from "5-Small Syndicate" to "2-Engaged" - had in-person meeting
+  Type = "5-Small Syndicate", 
+  Fund_Description = "$25M early-stage fund, B2B software, seed to Series A, $250K-1.5M. Marko willing to write $500K personal check if needed.", 
+  Notes = "12/2/24: Intro via Ketan Yerneni (KdT), initial Modella discussion. Marko at both Hawktail and PICI, expertise in emerging tech/oncology applications. 8/13: Reached out for SF meeting. 8/22: In-person meeting at Dandelion Chocolate (16th St) - presented multimodal foundation model converting patient records to unified PHI-free embeddings, GTM via hospital deployment for pain points then data exchange layer. Marko offered $500K personal check if needed. Planning follow-up in late Sept for seed raise. Cell: 916-303-0815.", 
+  Additional_Context = "SENSITIVE: Marko has extensive MGB network (brother at Netera which litigates); maintaining measured engagement to avoid premature disclosure before MGB option license closes. Strong financial commitment offered ($500K personal). Balancing relationship carefully - keeping engaged but not overselling until licensing secured. Strategic value post-licensing but timing risk pre-licensing.", 
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Cantos Ventures",
+  Contact_Name = "Ian Rountree (Founder/GP), Amee Kapadia",
+  Email = "ian@cantos.vc, amee@cantos.vc",
+  Status = "3-Target",
+  Type = "3-Seed Lead",
+  Fund_Description = "$120M AUM across 3 funds (Fund III: $50M closed Sept 2022), pre-seed/seed focus on near-frontier deep tech (climate, computational biology, aerospace, next-gen computing), $400K-1.5M checks (sweet spot $750K), 100+ investments since 2016, 3 unicorns (Public, Astranis, Solugen), SF-based",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA", # Cantos Ventures
+  stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "Fitzgate",   
+  Contact_Name = "Mark Poag, Jim Cohen",   
+  Email = "mark@fitzgate.com, jim@fitzgate.com",   
+  Status = "3-Target",   
+  Type = "5-Small Syndicate",   
+  Fund_Description = "$50M early-stage fund, enterprise software, seed to Series A, $500K-3M",   
+  Notes = "",   
+  Additional_Context = "",   
+  Location = "Houston, TX",
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "OUP", Contact_Name = "Mitra Miri", Email = "mmiri@oup.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M university-focused fund, academic spinouts, seed to Series A", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # OUP
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "TQ Ventures", 
+  Contact_Name = "Jana Iris", 
+  Email = "jana@tqventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$500M Fund 3, $1B+ AUM, 7+ years, seed to Series B, $2-3M seed/$7-20M A/B", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # TQ Ventures
+  stringsAsFactors = FALSE
+),
+
+  data.frame(Name = "Debiopharm", Contact_Name = "Nicolas Stalder", Email = "Nicolas.Stalder@debiopharm.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Swiss pharma CVC, oncology/precision medicine focus, strategic partnerships", Notes = "", Additional_Context = "", 
+             Location = "Geneva, Switzerland", # Debiopharm
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Sista Fund", Contact_Name = "Natacha Brami", Email = "natacha.brami@sistafund.com", Status = "3-Target", Type = "3-Seed Lead", Fund_Description = "$50M diversity-focused fund, underrepresented founders, co-lead capable, $1.5-3M", Notes = "", Additional_Context = "", 
+             Location = "Paris, France", # Sista Fund
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "3CC Third Culture Capital", Contact_Name = "Julien Pham", Email = "j@3cc.io", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$30M physician-led fund, healthtech focus, seed to Series A, $250K-2M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # 3CC Third Culture Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Frame VC", Contact_Name = "John Dayton", Email = "drdayton@gmail.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$25M physician-led fund, digital health, seed stage, $100K-1M", Notes = "", Additional_Context = "", 
+             Location = "Austin, TX", # Frame VC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Life X Ventures", Contact_Name = "Veeral Mehta", Email = "veeral@lifex.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M life sciences fund, biotech/digital health, seed to Series A, $500K-3M", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Life X Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Gottlieb Family Office", Contact_Name = "Steven Gottlieb", Email = "smgottliebmd@gmail.com", Status = "3-Target", Type = "8-Family Office", Fund_Description = "Family office, healthcare focus, flexible check sizes, strategic value", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # Gottlieb Family Office
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Taihill VC", Contact_Name = "Jingjing Chai", Email = "jc@taihill.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M Boston early-stage fund, AI/deeptech, $300K-2M range with reserves", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Taihill VC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Define VC", Contact_Name = "Chuka", Email = "chuka@definevc.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$100M early-stage fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Define VC
+             stringsAsFactors = FALSE),
+
+data.frame(
+  Name = "PlugandPlay", 
+  Contact_Name = "Laura Soto, Ben Eisinger", 
+  Email = "l.soto@pnptc.com, b.eisinger@pnptc.com", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "Corporate accelerator/CVC, global platform, seed to Series A, $250K-2M, SNBL/SBI Holdings as Co-GP on fund", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Sunnyvale, CA", # PlugandPlay
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "2048", Contact_Name = "Sandra Pérez Baos", Email = "sandra@2048.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "Early-stage fund, technology focus", Notes = "", Additional_Context = "",
+             Location = "Madrid, Spain", # 2048
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Innovation Endeavors", Contact_Name = "Nick Olsen", Email = "nolsen@innovationendeavors.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$300M fund, Google Ventures co-founder, Series A focus, $2-20M checks", Notes = "", Additional_Context = "",Location = "Palo Alto, CA", # Innovation Endeavors
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "FoundersxXVentures", Contact_Name = "Leo (Naiwen) Cui", Email = "leo.cui@foundersx.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, founder-friendly, seed to Series A, $500K-5M", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # FoundersxXVentures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Camford Capital", Contact_Name = "Ali Farahanchi", Email = "ali@camford.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, healthcare/enterprise focus, $500K-5M range", Notes = "", Additional_Context = "", 
+             Location = "Palo Alto, CA", # Camford Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Acme VC", Contact_Name = "Max Luo", Email = "max@acme.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, consumer/enterprise, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Acme VC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Flying Fish VC", Contact_Name = "Heather Gorham", Email = "hg@flyingfish.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, B2B software focus, seed to Series A, $2M typical", Notes = "", Additional_Context = "", 
+             Location = "Seattle, WA", # Flying Fish VC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Visible Ventures", Contact_Name = "Connor Ling", Email = "connor@visibleventures.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, enterprise software, seed to Series A, $500K-8M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Visible Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Motion Ventures", Contact_Name = "Michael Motion", Email = "michael@motion.ventures", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$75M early-stage fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # Motion Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Nautic Partners", Contact_Name = "Carl Culicchia", Email = "cculicchia@nautic.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$200M growth-focused fund, B2B software, Series A-B, $3-15M", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Nautic Partners
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Outcome Capital", Contact_Name = "Craig Steger", Email = "csteger@outcomecapital.com", Status = "3-Target", Type = "9-Investment Banker", Fund_Description = "Investment banking/advisory services, later-stage focus", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # Outcome Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Northzone", Contact_Name = "Aaron Liu", Email = "aaron@northzone.com", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$300M European fund, Series A-B focus, enterprise software, $3-15M", Notes = "", Additional_Context = "", 
+             Location = "London, UK", # Northzone
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Alva10", Contact_Name = "Hannah Mamuszka", Email = "hannah@alva10.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$25M early-stage fund, pre-seed to Series A, $250K-2M", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Alva10
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Virtue VC", Contact_Name = "Kunaal Patel", Email = "kp@virtuevc.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$55M health tech fund, early-stage investing, up to $1M first checks", Notes = "", Additional_Context = "", 
+             Location = "Los Angeles, CA", # Virtue VC
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "NuFund", Contact_Name = "Gunnar Schaefer", Email = "gunnar.schaefer@gmail.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, healthcare focus, seed to Series A, $500K-3M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # NuFund
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Zetta", Contact_Name = "Dylan Reid", Email = "dylan@zettavp.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Zetta
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Breakout VC", 
+  Contact_Name = "Nima Ronaghi (PhD, Principal)", 
+  Email = "nima@breakout.vc", 
+  Status = "2-Engaged",  # Changed from "5-Small Syndicate" status to "2-Engaged" - had in-person meeting
+  Type = "5-Small Syndicate", 
+  Fund_Description = "$75M early-stage fund, enterprise software, seed to Series A, $1-5M", 
+  Notes = "8/13: Nima enthusiastic about meeting ('Heck yeah man!'), originally planned Boston trip that week. 8/19: Back from vacation, rescheduled meeting. 8/22: In-person meeting at Breakout offices (38 Mesa St, Presidio) at 3:15pm. Walked around Presidio while discussing Aevius. Presented multimodal foundation model converting entire patient records (notes, labs, pathology images, meds, vitals) into unified embeddings that preserve medical relationships while being PHI-free (avoiding HIPAA). GTM: deploy ~free at hospitals for pain points (readmissions, billing, ops), capture embeddings at scale, monetize as data exchange layer (pharma/payers/gov/researchers). MGB model already trained. Core insight: whoever controls embedding infrastructure controls medical data interoperability. Planning mid-to-late Sept return for formal seed raise post-MGB out-licensing. Cell: 304-376-0800.", 
+  Additional_Context = "Strong personal relationship ('my friend'); Principal-level engagement; showed Breakout offices and spent quality time walking/thinking together; committed to sharing materials as they build; seeking Nima's perspectives on evolving approaches; MGB exclusive option key milestone before formal raise", 
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "PTX Capital", Contact_Name = "Matt Hellauer", Email = "matt@ptxcamp.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, healthcare focus, seed to Series A, $500K-3M", Notes = "", Additional_Context = "", 
+             Location = "Austin, TX", # PTX Capital
+            stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Radical Ventures", Contact_Name = "Sanjana Basu", Email = "sanjana@radical.vc", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$550M AI-focused fund, Series A-B, $5-25M checks", Notes = "", Additional_Context = "",
+             Location = "Toronto, Canada", # Radical Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Leonis Capital", Contact_Name = "Jenny Xiao", Email = "jenny@leoniscap.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Leonis Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Glasswing Ventures", Contact_Name = "James Massaquoi", Email = "james@glasswing.vc", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$200M AI-focused fund, enterprise AI, Series A, $3-15M", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # Glasswing Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Leadsports", Contact_Name = "Justin", Email = "justin@leadsports.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$25M sports tech fund, early-stage focus, $250K-2M", Notes = "", Additional_Context = "",
+             Location = "Not specified", # Leadsports
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "186 Ventures", Contact_Name = "Giuseppe", Email = "giuseppe@186ventures.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, healthtech focus, seed to Series A, $500K-3M", Notes = "", Additional_Context = "",
+             Location = "Palo Alto, CA", # 186 Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Intuitive Ventures", Contact_Name = "Jotthe Kannappan", Email = "Jotthe.Kannappan@intusurg.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Intuitive Surgical CVC, robotics/digital health focus, strategic partnerships", Notes = "", Additional_Context = "",
+             Location = "Sunnyvale, CA", # Intuitive Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Hummingbird VC", Contact_Name = "Patrick Lundgren", Email = "patrick@hummingbird.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, consumer/enterprise, seed to Series A, $1-3M", Notes = "", Additional_Context = "", 
+             Location = "Amsterdam, Netherlands", # Hummingbird VC
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Pear VC", 
+  Contact_Name = "Vivien Ho (Healthcare Practice Lead), Harris Stolzenberg, Eddie Eltoukhy", 
+  Email = "vivien@pear.vc, harris@pear.vc, eddie@pear.vc", 
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - had in-person meeting
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$432M fund, enterprise software, Series A-B, $3-15M", 
+  Notes = "8/12: Max connected with Harris via LinkedIn about AI for health startup; Harris looped in Vivien Ho (runs Pear's healthcare practice). Previous connection with Vivien through Modella consulting. 8/14: Scheduled in-person meeting at Pear Studio SF (Mission Bay) for 8/20. 8/20: In-person meeting with Vivien at Pear offices (1800 Owens St, SF). Rowland and Max presented multimodal foundation model work and data brokerage applications. Vivien asked thoughtful questions about the approach. 8/26: Follow-up thank you sent, mentioned working through out-licensing process, committed to keeping Vivien updated as formal round kicks off.", 
+  Additional_Context = "Vivien knows team from Modella consulting work; Max-Harris connection via LinkedIn; healthcare practice alignment through Vivien; interested in multimodal foundation models and data brokerage angle; team demonstrated commitment by meeting in-person during SF sprint week", 
+  Location = "Menlo Park, CA",  # Note: Also has SF office in Mission Bay
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Eniac", Contact_Name = "Sofia Badalamenti", Email = "sofia@eniac.vc", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, mobile/enterprise, seed to Series A, $1-5M", Notes = "", Additional_Context = "", 
+             Location = "San Francisco, CA", # Eniac
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "WiL (World Innovation Lab)", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$200M Japan-US bridge fund, enterprise tech, Series A-B, $3-15M", Notes = "", Additional_Context = "", 
+             Location = "Tokyo, Japan", # WiL (World Innovation Lab)
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "OCV Partners", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "4-Quality Syndicate", Fund_Description = "$400M growth fund, enterprise software, Series A-B, $5-25M", Notes = "", Additional_Context = "",Location = "Dallas, TX", # OCV Partners
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Kickstart Fund", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M Utah-based fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", Location = "Salt Lake City, UT", # Kickstart Fund
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Gradient Ventures", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Google's AI fund, early-stage AI companies, seed to Series A, $1-8M", Notes = "", Additional_Context = "", Location = "Mountain View, CA", # Gradient Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Jason Myers", Contact_Name = "Jason Myers", Email = "dr.jason.myers@gmail.com", Status = "3-Target", Type = "10-Angel/Individual", Fund_Description = "Individual investor, healthcare focus, flexible check sizes", Notes = "", Additional_Context = "", Location = "New York, NY", # Jason Myers
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Ampersand Capital", Contact_Name = "Alex Marotto", Email = "ajm@ampersandcapital.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "Growth stage investors", Notes = "", Additional_Context = "", Location = "Boston, MA", # Ampersand Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Danaher Ventures", Contact_Name = "Joe Graham", Email = "joe.graham@danaher.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "$22B parent company CVC, life sciences tools focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "Chicago, IL", # Danaher Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Mayo Ventures", Contact_Name = "Andy Danielsen", Email = "danielsen.andrew@mayo.edu", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Mayo Clinic CVC, healthcare innovation, strategic partnerships + investment", Notes = "", Additional_Context = "", 
+             Location = "Rochester, MN", # Mayo Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Nvidia Ventures", Contact_Name = "Aishwarya Nadgauda", Email = "anadgauda@nvidia.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "AI hardware leader CVC, AI/compute focus, strategic + financial value", Notes = "", Additional_Context = "", 
+             Location = "Santa Clara, CA", # Nvidia Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Illumina Ventures", Contact_Name = "Mara Aspinall", Email = "", Status = "3-Target", Type = "7-Strategic", Fund_Description = "$100M genomics CVC, precision medicine focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "Foster City, CA", # Illumina Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Caris Life Sciences", Contact_Name = "Milan Radovich", Email = "mradovich@carisls.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Precision oncology leader, molecular profiling, strategic partnership focus", Notes = "", Additional_Context = "", Location = "Dallas, TX", # Caris Life Sciences
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Nventures", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "7-Strategic", Fund_Description = "NVIDIA's strategic investment arm, AI/compute focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "Santa Clara, CA", # Nventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "OpenAI Ventures", Contact_Name = "Unknown", Email = "", Status = "3-Target", Type = "7-Strategic", Fund_Description = "OpenAI's investment arm, AI companies, strategic partnerships", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # OpenAI Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Palantir Technologies", Contact_Name = "Drew Goldstein", Email = "dgoldstein@palantir.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Palantir strategic investments, data/AI companies, strategic partnerships", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", # Palantir Technologies
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "ICONIQ", Contact_Name = "Anavi Tekriwal", Email = "atekriwal@iconiqcapital.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$8B+ growth fund, late-stage focus, $25M+ typical, high-growth companies", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # ICONIQ
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "NewVale Capital", Contact_Name = "Sami Hawwa", Email = "Sami@newvalecapital.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$200M growth fund, $5M+ revenue companies, Series A+, scaling focus", Notes = "", Additional_Context = "", Location = "New York, NY", # NewVale Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "B Capital", Contact_Name = "Ava Soltani", Email = "asoltani@b.capital", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$2B multi-stage fund, growth focus, Series A-C, $15-50M+ range", Notes = "", Additional_Context = "",Location = "Menlo Park, CA", # B Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Bain Capital", Contact_Name = "Roopom Banerjee", Email = "rbanerjee@baincapital.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$1.2B+ growth fund, minimum $50M checks, later-stage focus", Notes = "", Additional_Context = "", 
+             Location = "London, UK", # Bain Capital
+             stringsAsFactors = FALSE),
+  
+data.frame(Name = "Norwest Connect", Contact_Name = "Sam Lesser", Email = "slesser@nvp.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "Norwest Venture Partners growth arm, $2B+ AUM, Series B+, $10-50M", Notes = "", Additional_Context = "", Location = "Palo Alto, CA", stringsAsFactors = FALSE),
+  
+  data.frame(Name = "RA Capital", Contact_Name = "Milind Kamkolkar", Email = "milind.kamkolkar@raventures.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$3B+ healthcare fund, growth-stage focus, $10-100M+ checks", Notes = "", Additional_Context = "", 
+             Location = "Boston, MA", # RA Capital
+             stringsAsFactors = FALSE),
+  
+data.frame(
+  Name = "Avenue GP", 
+  Contact_Name = "Oscar Lee", 
+  Email = "oscar@avenuegp.com", 
+  Status = "3-Target", 
+  Type = "6-Growth Stage", 
+  Fund_Description = "$150M early growth fund, $2M+ ARR companies, $8M typical checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Boston, MA", # Avenue GP
+  stringsAsFactors = FALSE
+),
+  
+  data.frame(Name = "Dell Tech Capital", Contact_Name = "Nina Lu", Email = "nlu@dell.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "Dell's CVC arm, enterprise tech focus, strategic + financial value", Notes = "", Additional_Context = "", Location = "Round Rock, TX", # Dell Tech Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Evercore", Contact_Name = "Ashley Szporka", Email = "ashley.szporka@evercore.com", Status = "3-Target", Type = "9-Investment Banker", Fund_Description = "Investment banking services, M&A advisory, later-stage focus", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # Evercore
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "TD Securities", Contact_Name = "Christian Trigani", Email = "christian.trigani@tdsecurities.com", Status = "3-Target", Type = "9-Investment Banker", Fund_Description = "Investment banking services, typically involved for $50-100M+ rounds", Notes = "", Additional_Context = "", 
+             Location = "New York, NY", # TD Securities
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Summit Partners", Contact_Name = "Emily Lynch", Email = "elynch@summitpartners.com", Status = "3-Target", Type = "6-Growth Stage", Fund_Description = "$2B+ growth fund, $50M minimum checks, clear market traction required", Notes = "", Additional_Context = "", Location = "Boston, MA", # Summit Partners
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Vertical Ventures", Contact_Name = "Paul Conley", Email = "paul@generalinception.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M pre-seed focused fund, very early-stage investments", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Vertical Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Black Opal Ventures", Contact_Name = "Eileen Tanghal", Email = "eileen.tanghal@blackopalventures.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$75M early-stage fund, enterprise software, seed to Series A", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Black Opal Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "CRV", Contact_Name = "Ipshita Agarwal", Email = "ipshita@crv.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$2B+ multi-stage fund, enterprise/consumer, Series A-B leader", Notes = "", Additional_Context = "", Location = "Cambridge, MA", # CRV
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Neon Capital", Contact_Name = "Zak Burns", Email = "zak@withneon.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$50M early-stage fund, consumer/enterprise, seed stage, $500K-3M", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # Neon Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Thrive Capital", Contact_Name = "Joe Kahn", Email = "jwk@thrivecap.com", Status = "3-Target", Type = "2-Multistage Lead", Fund_Description = "$3B+ multi-stage fund, consumer/enterprise, Series A-B leader", Notes = "", Additional_Context = "", Location = "New York, NY", # Thrive Capital
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "FPV Ventures", Contact_Name = "Alec Gilarde", Email = "alec@fpvventures.com", Status = "3-Target", Type = "5-Small Syndicate", Fund_Description = "$100M early-stage fund, enterprise software, seed to Series A, $1-5M", Notes = "", Additional_Context = "", Location = "San Francisco, CA", # FPV Ventures
+             stringsAsFactors = FALSE),
+  
+  data.frame(Name = "Illumina Ventures (Ron)", Contact_Name = "Ron Mazumder", Email = "ron@illuminaventures.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "$100M genomics CVC, precision medicine focus, strategic partnerships", Notes = "", Additional_Context = "", Location = "Foster City, CA", # Illumina Ventures (Ron)
+             stringsAsFactors = FALSE),
+
+
+# more targets
+data.frame(
+  Name = "Upfront Ventures",
+  Contact_Name = "Kevin Zhang, Christina Fattore, Kesar Varma",
+  Email = "kevin@upfront.com, christina@upfront.com, kesar@upfront.com",
+  Status = "3-Target",  # Changed from "1-Hot" to "9-Passed"
+  Type = "2-Multistage Lead",
+  Fund_Description = "$2B+ AUM, LA's largest VC, Series A-B focus, $3-15M initial, enterprise/consumer, healthcare investments including Arlo",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Los Angeles, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Two Sigma Ventures", 
+  Contact_Name = "Dusan Perovic", 
+  Email = "dusan@twosigmaventures.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "Data-driven VC arm of Two Sigma hedge fund, early-stage focus, $1-10M checks, NY-based", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Two Sigma Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Triatomic Capital", 
+  Contact_Name = "Jeff Huber", 
+  Email = "jhuber@triatomic.ai", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "AI and healthcare focused fund, founded by ex-Google exec Jeff Huber, Series A-B", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Triatomic Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Time BioVentures", 
+  Contact_Name = "D.A. Wallach", 
+  Email = "da@timebioventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Life sciences fund, longevity focus, seed to Series A, artist-turned-investor D.A. Wallach", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Time BioVentures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Section 32", 
+  Contact_Name = "Andy Harrison", 
+  Email = "andy@section32.com", 
+  Status = "3-Target", 
+  Type = "1-Dream Lead", 
+  Fund_Description = "$1B+ fund by Bill Maris (Google Ventures founder), healthcare/tech focus, Series A-C, $5-50M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # Section 32
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Sandbox Industries", 
+  Contact_Name = "Eric Hargarten", 
+  Email = "eric@sandboxindustries.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Venture builder and investor, Blue Cross Blue Shield partnership, healthcare innovation", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Chicago, IL", # Sandbox Industries
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Samsung Ventures", 
+  Contact_Name = "Chulhan I", 
+  Email = "chulhan.i@samsung.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Samsung's global VC arm, $5B+ deployed, strategic investments in tech/healthcare", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Seoul, South Korea", # Samsung Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "S3 Ventures", 
+  Contact_Name = "Carolyn Houren, Brian Smith, Eric Engineer", 
+  Email = "carolyn@s3vc.com, brian@s3vc.com, eric@s3vc.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage venture fund, healthcare and technology focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Austin, TX",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Recode Ventures", 
+  Contact_Name = "Armen Vidian", 
+  Email = "armen@recodeventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Digital health specialist fund, value-based care focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Recode Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Prime Movers Lab", 
+  Contact_Name = "Amy Kruse", 
+  Email = "amy@primemoverslab.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$500M breakthrough science fund, deep tech focus, seed to Series B, $1-25M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Jackson, WY", # Prime Movers Lab
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Playground Global", 
+  Contact_Name = "Jory Bell", 
+  Email = "jory@playground.global", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$500M deep tech fund by Andy Rubin (Android founder), hardware/AI focus, seed to Series B", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Playground Global
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Philips Ventures", 
+  Contact_Name = "Nick Pappas", 
+  Email = "nick.pappas@philips.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Philips' corporate VC arm, health technology focus, strategic partnerships", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Cambridge, MA", # Philips Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame( Name = "Optum Ventures", Contact_Name = "Jon Sklaroff", Email = "jon@optumventures.com", Status = "3-Target", Type = "7-Strategic", Fund_Description = "UnitedHealth Group's $600M venture fund, healthcare innovation, strategic value, $5-10M minimum checks, Series A-C focus", Notes = "", Additional_Context = "", Location = "Minneapolis, MN", # Optum Ventures 
+            stringsAsFactors = FALSE ),
+
+data.frame(
+  Name = "OMX Ventures", 
+  Contact_Name = "Jamie Kasuboski", 
+  Email = "jamie@omx.vc", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage healthcare fund, digital health and medical device focus, $500K-5M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Optum Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Old Silver", 
+  Contact_Name = "Michael Langer", 
+  Email = "michael@oldsilvervc.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, enterprise software focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Old Silver
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Northpond Ventures", 
+  Contact_Name = "Shaan Gandhi", 
+  Email = "shaan@npv.vc", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$1B+ science and tech fund, Series A-C, life sciences and software, $5-50M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Northpond Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Lifeforce Capital", 
+  Contact_Name = "John Noonan", 
+  Email = "john@lifeforcecap.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Healthcare and life sciences fund, early to growth stage, strategic network", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Lifeforce Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "LH Holdings", 
+  Contact_Name = "Nicole Small", 
+  Email = "nsmall@lhholdings.net", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Family office, healthcare and technology investments, flexible mandate", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Not specified", # LH Holdings
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Leaps by Bayer", 
+  Contact_Name = "Lee Cooper", 
+  Email = "lee.cooper@bayer.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Bayer's $1.5B impact investment unit, breakthrough health and ag tech, Series A+", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Leverkusen, Germany", # Leaps by Bayer
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Jazz Venture Partners", 
+  Contact_Name = "John Lee", 
+  Email = "johnlee@jazzvp.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Silicon Valley fund, enterprise software and digital health, seed to Series A, $1-5M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Jazz Venture Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Initiate Ventures", 
+  Contact_Name = "Iana Dimkova", 
+  Email = "iana@initiate.studio", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage studio and fund, healthcare and consumer focus, seed stage", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Initiate Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "HX Ventures", 
+  Contact_Name = "Sandy Guitar", 
+  Email = "sguitar@hxventurefund.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Healthcare transformation fund, digital health focus, early-stage", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # HX Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Humboldt Fund", 
+  Contact_Name = "Francisco Dopazo", 
+  Email = "francisco.dopazo@humboldtfund.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, deep tech and life sciences, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Humboldt Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "HOF Capital", 
+  Contact_Name = "Victor Wang", 
+  Email = "vwang@hofvc.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Multi-stage technology fund, AI and enterprise focus, $1-20M range", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # HOF Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Harmonix Fund", 
+  Contact_Name = "Kris Ramadurai", 
+  Email = "krish@harmonixfund.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, healthcare and enterprise software, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Harmonix Fund
+  stringsAsFactors = FALSE
+), 
+
+# Final batch of new investor entries from the provided list
+
+data.frame(
+  Name = "Green Park and Golf Ventures", 
+  Contact_Name = "Carl Parsley", 
+  Email = "csoderstrom@gpgventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, consumer and enterprise focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "",
+  Location = "Philadelphia, PA", # Green Park and Golf Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Great Point Ventures", 
+  Contact_Name = "Andrew Perlman", 
+  Email = "andrew@gpv.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Healthcare venture fund, digital health and medical device focus, Series A-B, $3-15M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Boston, MA", # Great Point Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "GHIC", 
+  Contact_Name = "Damien Soghoian", 
+  Email = "dsoghoian@ghicfunds.org", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Global Health Investment Corporation, impact investing in global health innovations", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # GHIC
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Genoa Ventures", 
+  Contact_Name = "Jenny Rooke", 
+  Email = "jenny@genoavc.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Computational biology and AI-driven drug discovery fund, seed to Series A, $500K-5M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Genoa Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Future Ventures", 
+  Contact_Name = "Maryanna Saenko", 
+  Email = "maryanna@future.ventures", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$925M fund by Steve Jurvetson, frontier tech focus, SpaceX/Tesla investor, seed to growth", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # Future Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "FPV Ventures", 
+  Contact_Name = "Wes Chan", 
+  Email = "wesley@fpvventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, enterprise software focus, seed to Series A, $1-5M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # FPV Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Founders Fund", 
+  Contact_Name = "Scott Nolan", 
+  Email = "scott@foundersfund.com", 
+  Status = "3-Target", 
+  Type = "1-Dream Lead", 
+  Fund_Description = "$11B+ AUM, Peter Thiel's fund, contrarian investing, Series A-D, $5-100M+ range", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Founders Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Formic Ventures", 
+  Contact_Name = "Michael Antonov", 
+  Email = "michael@formic.vc", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, robotics and automation focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Formic Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "First Spark Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "Early-stage healthcare fund, digital health and life sciences, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Boston, MA", # First Spark Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Felicis Ventures", 
+  Contact_Name = "Sundeep Peechu", 
+  Email = "sundeep@felicis.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$900M+ AUM, multi-stage fund, consumer/enterprise/healthcare, seed to growth, $1-50M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # Felicis Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "F-Prime Capital", 
+  Contact_Name = "Nihal Sinha", 
+  Email = "nsinha@fprimecapital.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$2B+ healthcare and tech fund, Series A-C, Fidelity's venture arm, $5-50M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Cambridge, MA", # F-Prime Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Emerson Collective", 
+  Contact_Name = "Beverly Lu", 
+  Email = "beverly@emersoncollective.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "Laurene Powell Jobs' investment firm, social impact focus, education/health/environment", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Emerson Collective
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Eclipse Ventures", 
+  Contact_Name = "Justin Butler", 
+  Email = "justin@eclipse.vc", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$2B+ full-stack fund, hardware/software convergence, Series A-C, $10-50M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Eclipse Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Dynamk Capital", 
+  Contact_Name = "Sebastien Latapie", 
+  Email = "slatapie@dynamk.vc", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Gaming and digital entertainment fund, also invests in AI/ML applications", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # Dynamk Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "DFJ Growth", 
+  Contact_Name = "Justin Kao", 
+  Email = "justin@dfj.com", 
+  Status = "3-Target", 
+  Type = "6-Growth Stage", 
+  Fund_Description = "Growth arm of Draper Fisher Jurvetson, $1B+ fund, Series B+, $20-100M checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # DFJ Growth
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Cota Capital", 
+  Contact_Name = "Janis Naeve", 
+  Email = "janis@cotacapital.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Healthcare and enterprise software fund, Series A-B, quantitative approach", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Cota Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Compound VC", 
+  Contact_Name = "Mike Dempsey", 
+  Email = "mike@compound.vc", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "Early-stage fund, B2B software focus, seed to Series A, $500K-5M, NYC-based", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Compound VC
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Codon Capital", 
+  Contact_Name = "Karl Handelsman", 
+  Email = "karl@codoncapital.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Life sciences fund, biotech and digital health, seed to Series B", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Codon Capital
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Catalio Capital", 
+  Contact_Name = "Jacob Vogelstein", 
+  Email = "rjv@cataliocapital.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Healthcare venture fund, drug development and medical device focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Catalio Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Builders VC", 
+  Contact_Name = "Matthew De Silva", 
+  Email = "msd88@cornell.edu", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, enterprise and consumer software, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Builders VC
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Breyer Capital", 
+  Contact_Name = "Jim Breyer", 
+  Email = "jimbreyer@breyercapital.com", 
+  Status = "3-Target", 
+  Type = "1-Dream Lead", 
+  Fund_Description = "Jim Breyer's family office, Facebook early investor, global tech focus, Series A-C", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # Breyer Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Breakout Ventures", 
+  Contact_Name = "Julia Moore", 
+  Email = "julia@breakout.vc", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Life sciences fund, therapeutics and platform technologies, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Breakout Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Bold Capital Partners", 
+  Contact_Name = "Neal Bhadkamkar", 
+  Email = "neal@boldcapitalpartners.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, enterprise software and fintech focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "",
+  Location = "San Francisco, CA", # Bold Capital Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Boehringer Ingelheim Venture Fund", 
+  Contact_Name = "Kanad Das", 
+  Email = "kanad.das@boehringer-ingelheim.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "€500M corporate venture fund, digital health and biopharma, strategic partnerships", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Ingelheim, Germany", # Boehringer Ingelheim Venture Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "B Capital Group", 
+  Contact_Name = "Widya Mulyasasmita", 
+  Email = "wmulyasasmita@bcapgroup.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$6B+ multi-stage fund, B2B focus, Series A-C, $10-50M+ checks, global reach", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Singapore", # B Capital Group
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Artis",
+  Contact_Name = "Omair Khan",
+  Email = "ok@av.co",
+  Status = "3-Target",  # Changed from "4-Cold" to "2-Engaged"
+  Type = "3-Seed Lead",
+  Fund_Description = "$200M seed-focused fund, AI/ML specialization, $1-5M seed checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Arboretum Ventures", 
+  Contact_Name = "Jan Oetting", 
+  Email = "cbauman@arboretumvc.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$340M healthcare fund, medical devices and healthcare IT, Series A-B, $3-12M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Ann Arbor, MI", # Arboretum Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "AME Cloud Ventures", 
+  Contact_Name = "Jeff Chung", 
+  Email = "jeff@amecloudventures.com", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "Jerry Yang's fund (Yahoo founder), seed to Series A, $500K-5M, AI/infrastructure focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA", # AME Cloud Ventures
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Airstreet Capital", 
+  Contact_Name = "Nathan Benaich", 
+  Email = "nathan@airstreet.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "AI-native VC fund, pre-seed to Series A, £500K-5M, Europe/US focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "London, UK", # Airstreet Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Joyance Partners", 
+  Contact_Name = "Jun Deng", 
+  Email = "jun@joyancepartners.com", 
+  Status = "3-Target", 
+  Type = "3-Seed Lead", 
+  Fund_Description = "$20M happiness-focused fund (part of Social Starts), pre-seed to Series A, $50K-1M range, health and wellness tech", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Joyance Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Defta Partners", 
+  Contact_Name = "Kyoko Watanabe", 
+  Email = "kyokow@deftapartners.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Founded 1984, global VC with offices in SF/Tokyo/Hong Kong, life sciences and IT focus, early-stage, healthcare and biotech", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Defta Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Delight Ventures", 
+  Contact_Name = "Dai Watanabe", 
+  Email = "dai.watanabe@delight-ventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Japan-based early-stage fund, healthcare and technology focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Tokyo, Japan", # Delight Ventures
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Abstract Ventures", 
+  Contact_Name = "Andrei Kozyrev", 
+  Email = "andrei@abstract.vc", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund focused on B2B software and AI applications", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Abstract Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Prosperity7 Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Aramco Ventures' $1B diversification fund, invests in transformative technologies globally", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Riyadh, Saudi Arabia", # Prosperity7 Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Village Global", 
+  Contact_Name = "Maya Frai", 
+  Email = "maya@villageglobal.vc", 
+  Status = "3-Target",  # Keeping as Target since this is fresh outreach
+  Type = "3-Seed Lead", 
+  Fund_Description = "$500M AUM, Reid Hoffman chairman, backed by Gates/Bezos/Zuckerberg, pre-seed to seed, $500K-3M checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Trate Ventures", 
+  Contact_Name = "Tony Coles", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Family office of Tony Coles, healthcare and life sciences focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Trate Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Tisch Family Ventures", 
+  Contact_Name = "Tom Tisch", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Family office of the Tisch family, diversified investments including healthcare", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Tisch Family Ventures
+  stringsAsFactors = FALSE
+),
+
+
+data.frame(
+  Name = "Mubadala Ventures", 
+  Contact_Name = "Alaa Saleh Halawa", 
+  Email = "ahalawa@mubadalacapital.ae", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "UAE sovereign wealth fund's venture arm, $400M+ fund, Series A-C, global tech focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Abu Dhabi, UAE", # Mubadala Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Matrix Partners", 
+  Contact_Name = "Andy Tran", 
+  Email = "atran@matrixlp.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$1B+ fund, Series A-B focus, enterprise/consumer/healthcare, $5-25M checks", 
+  Notes = "", 
+  Additional_Context = "",
+  Location = "Menlo Park, CA", # Matrix Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Goel Family Ventures", 
+  Contact_Name = "David Goel", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Family office focused on technology and healthcare investments", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Goel Family Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Free Solo Ventures", 
+  Contact_Name = "Mason Plumlee", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, consumer and enterprise technology focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Brooklyn, NY", # Free Solo Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Casdin Capital", 
+  Contact_Name = "Eli Casdin", 
+  Email = "eli@casdincapital.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$2B+ life sciences fund, therapeutics and healthcare tech, Series A-C, $10-50M checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Casdin Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Bioventure VC", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "China-based healthcare VC, focus on biotech and medical devices", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Shanghai, China", # Bioventure VC
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Baillie Gifford", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "6-Growth Stage", 
+  Fund_Description = "UK-based £240B+ AUM investment firm, growth equity focus, $50M+ checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Edinburgh, UK", # Baillie Gifford
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Tau Ventures", 
+  Contact_Name = "Amit Garg (Founder/GP)", 
+  Email = "amit@tauventures.com", 
+  Status = "2-Engaged",  # Changed from "3-Target" to "2-Engaged" - had in-person meeting at his home
+  Type = "3-Seed Lead", 
+  Fund_Description = "$90M AUM AI-focused seed fund (Fund II closed 2023, building Fund III), AI-first companies in digital health/enterprise/automation, pre-seed to seed, $250K-2M checks. 80+ portfolio companies with 95%+ follow-on rate, 14 exits including $10.6B acquisition, $2.1B IPO, 17x/14x+ returns, 1 unicorn. 2x return in ~5 years with real DPI. LP-friendly structure: paced capital calls (~20%/year), no-fee/no-carry coinvest. Team: 5 investment professionals, 2 venture partners, 100+ advisors, 100K+ professional network.", 
+  Notes = "8/20: In-person meeting at Amit's home in Palo Alto (tea on front porch). Presented Aevius: multimodal foundation model converting entire patient records to unified vector embeddings, preserving medical relationships while escaping HIPAA. GTM: deploy free at hospitals for pain points (readmissions, trial recruitment), capture embeddings at scale, monetize as data exchange layer (pharma/payers/gov/researchers). MGH model trained. Key insight: whoever controls embedding infrastructure controls medical data interoperability. Amit shared Fund III plans and LP structure details. Rowland offered NYC team intros next week. Planning to keep in loop for seed raise in 2 weeks post-licensing.", 
+  Additional_Context = "Strong personal connection (home meeting); AI-first thesis aligns perfectly with Aevius; digital health vertical focus matches; operator-first DNA resonates with physician-founder background; offered to help with LP intros opportunistically; Fund III relationship building phase creates good timing", 
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "TMC Venture Fund", 
+  Contact_Name = "John Reale", 
+  Email = "jr@integr8d.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Texas Medical Center's venture fund, digital health focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Houston, TX", # TMC Venture Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "OCA Ventures", 
+  Contact_Name = "Bob Saunders", 
+  Email = "bob@ocaventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$200M midwest fund, healthcare IT and enterprise software, Series A, $3-10M", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Chicago, IL", # OCA Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Mercury Fund", 
+  Contact_Name = "Dan Watkins", 
+  Email = "dan@mercuryfund.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$200M fund, Texas-based, enterprise software and healthcare, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Houston, TX", # Mercury Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Live Oak Ventures", 
+  Contact_Name = "Venu Shamapant", 
+  Email = "venu@liveoakvp.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$100M Texas-based fund, enterprise software focus, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Austin, TX", # Live Oak Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Launchpad Digital Health", 
+  Contact_Name = "Fred Toney", 
+  Email = "fred@launchpad.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "$100M digital health fund, Series A focus, $2-10M checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Launchpad Digital Health
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Johnson & Johnson Development Corp", 
+  Contact_Name = "Biren Mehta", 
+  Email = "bmehta@its.jnj.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "J&J's corporate venture arm, healthcare innovation focus, strategic partnerships", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New Brunswick, NJ", # Johnson & Johnson Development Corp
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Intel Capital", 
+  Contact_Name = "Eric King", 
+  Email = "eking@intel.com", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Intel's $2.5B+ corporate venture arm, AI/hardware/software, strategic investments", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Santa Clara, CA", # Intel Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Green D Ventures", 
+  Contact_Name = "Laura Soderstrom", 
+  Email = "laura@greendventures.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, sustainability and healthcare focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Green D Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "DigiTx Partners", 
+  Contact_Name = "Miraj Sanghvi", 
+  Email = "emre@digitx.com", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Digital health and therapeutics focused fund, seed to Series A", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # DigiTx Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Deerfield Healthcare Innovation Fund", 
+  Contact_Name = "Gilan Megeed", 
+  Email = "gmegeed@deerfield.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$3.8B healthcare fund, Series A-C, life sciences and healthcare IT, $10-50M checks", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Deerfield Healthcare Innovation Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Mayfield Fund", 
+  Contact_Name = "Arvind Gupta", 
+  Email = "arvind@mayfield.com", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$3B+ fund, Series A-B focus, enterprise/consumer/healthcare, $5-25M initial", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Menlo Park, CA", # Mayfield Fund
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Blue Wolf Capital", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "6-Growth Stage", 
+  Fund_Description = "Middle market private equity firm, healthcare services focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New York, NY", # Blue Wolf Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "ShangBay Capital", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "China-focused healthcare and technology fund", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Hong Kong", # ShangBay Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "JJDC", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "Johnson & Johnson Development Corporation - J&J's venture arm", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "New Brunswick, NJ", # JJDC
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Alta Partners", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$1B+ life sciences fund, Series A-C, therapeutics and medical devices", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Alta Partners
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Health 2047", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "7-Strategic", 
+  Fund_Description = "AMA's innovation subsidiary, healthcare transformation focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Chicago, IL", # Health 2047
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Lemhi Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage healthcare fund, digital health focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Boston, MA", # Lemhi Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Martin Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "5-Small Syndicate", 
+  Fund_Description = "Early-stage fund, healthcare and technology investments", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Nashville, TN", # Martin Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Dolby Family Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Dolby family's investment vehicle, technology and media focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Dolby Family Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "re.Mind Capital", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Mental health and neuroscience focused fund", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "London, UK", # re.Mind Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Divergent Capital", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund, frontier technology focus", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "San Francisco, CA", # Divergent Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "PsyMed Ventures", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Mental health and psychedelic medicine focused fund", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Toronto, Canada", # PsyMed Ventures
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "CE Ventures Limited", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage venture fund", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "London, UK", # CE Ventures Limited
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "McNair Interests", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "8-Family Office", 
+  Fund_Description = "Family office of the McNair family, diversified investments", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Houston, TX", # McNair Interests
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Puma Venture Capital", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "4-Quality Syndicate", 
+  Fund_Description = "Early-stage fund with technology focus", 
+  Notes = "", 
+  Additional_Context = "",
+  Location = "San Francisco, CA", # Puma Venture Capital
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Centana Growth Partners", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "6-Growth Stage", 
+  Fund_Description = "$500M+ growth equity fund, fintech and enterprise software, Series B+", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Los Angeles, CA", # Centana Growth Partners
+  stringsAsFactors = FALSE
+),
+
+
+
+data.frame(
+  Name = "Flagship Pioneering",
+  Contact_Name = "Noubar Afeyan",
+  Email = "info@flagshippioneering.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$7B+ life sciences platform, creates and funds breakthrough companies (Moderna, Generate Bio), $10-100M+ checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Cambridge, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Third Rock Ventures",
+  Contact_Name = "Kevin Gillis",
+  Email = "info@thirdrockventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$3B+ life sciences fund, company creation model, Series A-C, $20-75M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "5AM Ventures",
+  Contact_Name = "Andrew Schwab",
+  Email = "info@5amventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$2.1B life sciences fund, early-stage biotech focus, Series A-B, $10-50M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Versant Ventures",
+  Contact_Name = "Brad Bolzon",
+  Email = "info@versantventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$4.2B healthcare fund, discovery through commercialization, $10-75M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Vida Ventures",
+  Contact_Name = "Arie Belldegrun",
+  Email = "info@vidaventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$1.8B life sciences fund, therapeutics focus, Series A-C, $15-60M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Cambridge, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "OrbiMed",
+  Contact_Name = "Carl Gordon",
+  Email = "info@orbimed.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$19B+ healthcare investment firm, all stages, biopharma/medtech/diagnostics, $10-200M+",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Perceptive Advisors",
+  Contact_Name = "Joseph Edelman",
+  Email = "info@perceptivelife.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$7B+ life sciences fund, public/private investments, biotech focus, $20-100M+ checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Oak HC/FT",
+  Contact_Name = "Annie Lamont",
+  Email = "info@oakhcft.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$4.3B healthcare/fintech fund, Series A-C, digital health focus, $10-75M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Stamford, CT",
+  stringsAsFactors = FALSE
+),
+
+# Tech Funds with Strong Healthcare/AI Interest
+data.frame(
+  Name = "Accel",
+  Contact_Name = "Ping Li",
+  Email = "info@accel.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$4B+ global fund, Series A-B focus, enterprise/consumer/frontier tech, $5-50M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Index Ventures",
+  Contact_Name = "Mike Volpi",
+  Email = "info@indexventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$5B+ global fund, seed to growth, enterprise/consumer/fintech/bio, $2-75M range",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Greylock Partners",
+  Contact_Name = "Reid Hoffman",
+  Email = "info@greylock.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$4B+ fund, Series A-B focus, enterprise/consumer/AI, $10-50M initial, 50+ year history",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "IVP",
+  Contact_Name = "Eric Liaw",
+  Email = "info@ivp.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$8.7B late-stage fund, Series B-D, $10-200M checks, growth equity focus",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Battery Ventures",
+  Contact_Name = "Dharmesh Thakker",
+  Email = "info@battery.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$2B+ global fund, all stages, technology/industrial/consumer, $1-100M range",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Spark Capital",
+  Contact_Name = "Bijan Sabet",
+  Email = "info@sparkcapital.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$5B+ fund, Series A-B focus, consumer/enterprise/frontier tech, $5-25M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Boston, MA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Bond Capital",
+  Contact_Name = "Mary Meeker",
+  Email = "info@bondcap.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$3.2B growth fund by Mary Meeker, Series B+, internet trends leader, $25-150M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Addition",
+  Contact_Name = "Lee Fixel",
+  Email = "info@addition.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$3.4B fund by ex-Tiger Global's Lee Fixel, growth stage, consumer/enterprise, $10-200M",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Tiger Global",
+  Contact_Name = "Scott Shleifer",
+  Email = "info@tigerglobal.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$65B+ fund, aggressive growth investor, Series A-D, $10-500M checks, fast decisions",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+# Enterprise/B2B Specialists Relevant for Healthcare SaaS
+data.frame(
+  Name = "Emergence Capital",
+  Contact_Name = "Santi Subotovsky",
+  Email = "info@emcap.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$2B+ enterprise cloud fund, Series A-C, B2B SaaS specialist, $10-50M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Mateo, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Sapphire Ventures",
+  Contact_Name = "Nino Marakovic",
+  Email = "info@sapphireventures.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$10B+ AUM, Series B-D, enterprise software focus, $10-100M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+
+# Crossover Funds Active in Healthcare
+data.frame(
+  Name = "Altimeter Capital",
+  Contact_Name = "Brad Gerstner",
+  Email = "info@altimeter.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$5B+ crossover fund, growth tech investments, $50-500M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "D1 Capital Partners",
+  Contact_Name = "Daniel Sundheim",
+  Email = "info@d1cap.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$20B+ fund, public/private tech focus, $50-500M private investments",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Greenoaks Capital",
+  Contact_Name = "Neil Mehta",
+  Email = "info@greenoaks.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$10B+ global growth fund, long-term focus, $25-200M checks",
+  Notes = "",
+  Additional_Context = "",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+),
+
+# Healthcare-Focused Generalists
+data.frame(
+  Name = "Canaan Partners",
+  Contact_Name = "Nina Kjellson",
+  Email = "info@canaan.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$2B+ fund, early-stage focus, healthcare/tech, $3-15M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Menlo Park, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "RRE Ventures",
+  Contact_Name = "James Robinson",
+  Email = "info@rre.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$2.5B NYC fund, seed to Series B, enterprise/frontier tech, $1-15M initial",
+  Notes = "",
+  Additional_Context = "",
+  Location = "New York, NY",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Norwest Venture Partners",
+  Contact_Name = "Jeff Crowe",
+  Email = "info@nvp.com",
+  Status = "3-Target",
+  Type = "1-Dream Lead",
+  Fund_Description = "$3B+ multi-stage fund, 60+ year history, all sectors, $5-75M range",
+  Notes = "",
+  Additional_Context = "",
+  Location = "Palo Alto, CA",
+  stringsAsFactors = FALSE
+),
+
+data.frame(
+  Name = "Polaris Partners", 
+  Contact_Name = "", 
+  Email = "", 
+  Status = "3-Target", 
+  Type = "2-Multistage Lead", 
+  Fund_Description = "$1B+ fund, healthcare and technology focus, Series A-C, $5-30M range", 
+  Notes = "", 
+  Additional_Context = "", 
+  Location = "Cambridge, MA", # Polaris Partners
+  stringsAsFactors = FALSE
+)
+
+) 
+
+```
+
+
+<style>
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  background: #f8f9fa;
+  margin: 0;
+  padding: 0;
+}
+
+.container {
+  width: 100vw !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 5px !important;
+}
+
+.password-box {
+  max-width: 400px;
+  margin: 100px auto;
+  padding: 40px;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+}
+
+h1 {
+  color: #1a237e;
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.btn-primary {
+  background-color: #1a237e;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 5px;
+  color: white;
+}
+
+/* Force full viewport width */
+.dataTables_wrapper {
+  width: 100vw !important;
+  max-width: none !important;
+  margin: 10 !important;
+  padding: 10 !important;
+}
+
+.dataTables_scroll {
+  width: 100% !important;
+  overflow-x: auto !important;
+}
+
+.dataTables_scrollBody {
+  width: 100% !important;
+  overflow-x: auto !important;
+}
+
+/* Table width and column sizing */
+table.dataTable {
+  width: 2400px !important;
+  min-width: 2400px !important;
+  table-layout: fixed !important;
+}
+
+table.dataTable th:nth-child(1), table.dataTable td:nth-child(1) { width: 120px !important; } /* Name */
+table.dataTable th:nth-child(2), table.dataTable td:nth-child(2) { width: 200px !important; } /* Contact_Name */
+table.dataTable th:nth-child(3), table.dataTable td:nth-child(3) { width: 250px !important; } /* Email */
+table.dataTable th:nth-child(4), table.dataTable td:nth-child(4) { width: 100px !important; } /* Status */
+table.dataTable th:nth-child(5), table.dataTable td:nth-child(5) { width: 120px !important; } /* Type */
+table.dataTable th:nth-child(6), table.dataTable td:nth-child(6) { width: 400px !important; } /* Fund_Description */
+table.dataTable th:nth-child(7), table.dataTable td:nth-child(7) { width: 900px !important; } /* Notes */
+table.dataTable th:nth-child(8), table.dataTable td:nth-child(8) { width: 200px !important; } /* Additional_Context */
+table.dataTable th:nth-child(9), table.dataTable td:nth-child(9) { width: 150px !important; } /* Location */
+
+
+/* Make font slightly bigger and rows shorter */
+table.dataTable {
+  font-size: 12px !important;  /* Changed from 11px to 12px */
+  line-height: 1.3 !important; /* Changed from 1.2 to 1.3 */
+}
+
+table.dataTable th,
+table.dataTable td {
+  padding: 4px 6px !important;
+  vertical-align: top !important;
+  font-size: 12px !important;  /* Changed from 11px to 12px */
+  line-height: 1.3 !important; /* Changed from 1.2 to 1.3 */
+}
+
+
+/* Make header slightly bigger too */
+table.dataTable thead th {
+  padding: 6px 6px !important;
+  font-size: 13px !important;  /* Changed from 12px to 13px */
+  font-weight: 600 !important;
+}
+
+/* Compact filter boxes */
+.dataTables_wrapper .dataTables_filter input {
+  font-size: 12px !important;  /* Changed from 11px to 12px */
+  padding: 2px 4px !important;
+}
+
+/* Compact column filters */
+.dataTables_wrapper .dataTables_filter input[type="search"] {
+  height: 26px !important;     /* Changed from 24px to 26px */
+  font-size: 12px !important;  /* Changed from 11px to 12px */
+}
+
+</style>
+
+```{r password_check, echo=FALSE}
+# Create reactive values
+authenticated <- reactiveVal(FALSE)
+show_error <- reactiveVal(FALSE)
+
+# Password input UI
+renderUI({
+  if (!authenticated()) {
+    # Password screen
+    div(class = "password-box",
+      h3("Aevius Investor Database", style = "text-align: center; color: #1a237e;"),
+      p("Enter password to access investor data", style = "text-align: center; color: #666;"),
+      if (show_error()) {
+        p("Wrong password", style = "color: red; text-align: center;")
+      },
+      passwordInput("password_input", NULL, placeholder = "Password: *********"),
+      actionButton("submit_password", "Access Database", class = "btn-primary", style = "width: 100%; margin-top: 10px;")
+    )
+  } else {
+    # Show main content without duplicate title or overview
+    div(class = "container")
+  }
+})
+
+# Handle password submission
+observeEvent(input$submit_password, {
+  if (!is.null(input$password_input) && input$password_input == password) {
+    authenticated(TRUE)
+    show_error(FALSE)
+  } else {
+    show_error(TRUE)
+  }
+})
+```
+
+```{r main_table, echo=FALSE}
+# Main database table - only show if authenticated
+renderDT({
+  if (!authenticated()) return(NULL)
+  
+  datatable(
+  investor_database,
+  options = list(
+    pageLength = -1,
+    scrollX = TRUE,
+    scrollY = "900px",
+    dom = 'Bfrtip',
+    buttons = c('copy', 'csv', 'excel'),
+    searchHighlight = TRUE,
+    autoWidth = FALSE,
+    responsive = FALSE,
+    # Add this order parameter to auto-sort by Status column (column index 3, 0-based)
+    order = list(list(3, 'asc')),  # Column 3 is Status, 'asc' for ascending
+    columnDefs = list(
+      list(width = '120px', targets = c(0)),  # Name
+      list(width = '200px', targets = c(1)),  # Contact_Name
+      list(width = '250px', targets = c(2)),  # Email
+      list(width = '100px', targets = c(3)),  # Status
+      list(width = '120px', targets = c(4)),  # Type
+      list(width = '400px', targets = c(5)),  # Fund_Description
+      list(width = '700px', targets = c(6)),  # Notes
+      list(width = '200px', targets = c(7)),   # Additional_Context
+      list(width = '150px', targets = c(8))  # Location
+    ),
+    fixedColumns = list(leftColumns = 1)
+  ),
+  rownames = FALSE,
+  selection = 'none',
+  extensions = c('Buttons', 'FixedColumns', 'Scroller'),
+  filter = 'top',
+  class = 'compact'
+) %>%
+
+
+formatStyle(
+  columns = c('Status'),
+  backgroundColor = styleEqual(
+    c('0-Soft Commit', '1-Hot', '2-Engaged', '3-Target', '4-Cold', '7-Growth', '9-Passed'),
+    c('#81c784', '#ff4444', '#ffa726', '#ffeb3b', '#90a4ae', '#9c27b0', '#616161')
+  ),
+  color = styleEqual(
+    c('0-Soft Commit', '1-Hot', '2-Engaged', '3-Target', '4-Cold', '7-Growth', '9-Passed'),
+    c('white', 'white', 'white', 'black', 'white', 'white', 'white')
+  )
+) %>%formatStyle(
+  columns = c('Name'),
+  fontWeight = 'bold'
+)%>%
+formatStyle(
+  columns = c('Type'),
+  backgroundColor = styleEqual(
+    c('1-Dream Lead', '2-Multistage Lead', '3-Seed Lead', '4-Quality Syndicate', '5-Small Syndicate', '6-Growth Stage', '7-Strategic', '8-Family Office', '9-Investment Banker', '10-Angel/Individual'),
+    c('#1565c0', '#1976d2', '#2196f3', '#42a5f5', '#64b5f6', '#ab47bc', '#26c6da', '#4caf50', '#ff9800', '#795548')
+  ),
+  color = styleEqual(
+    c('1-Dream Lead', '2-Multistage Lead', '3-Seed Lead', '4-Quality Syndicate', '5-Small Syndicate', '6-Growth Stage', '7-Strategic', '8-Family Office', '9-Investment Banker', '10-Angel/Individual'),
+    c('white', 'white', 'white', 'white', 'white', 'white', 'white', 'white', 'white', 'white')
+  )
+)
+  
+})
+```
+
+```{r aevius_append_tier1, echo=FALSE}
+aevius_additions <- dplyr::bind_rows(
+  data.frame(
+    Name = "Benchmark",
+    Contact_Name = "",
+    Email = "info@benchmark.com",
+    Status = "3-Target",
+    Type = "1-Dream Lead",
+    Fund_Description = "$3B+ early-stage fund, company-building focus, Series A leader",
+    Notes = "",
+    Additional_Context = "",
+    Location = "San Francisco, CA",
+    stringsAsFactors = FALSE
+  ),
+  data.frame(
+    Name = "Founders Fund",
+    Contact_Name = "",
+    Email = "contact@foundersfund.com",
+    Status = "3-Target",
+    Type = "1-Dream Lead",
+    Fund_Description = "$11B+ multi-stage fund, frontier tech, seed to growth",
+    Notes = "",
+    Additional_Context = "",
+    Location = "San Francisco, CA",
+    stringsAsFactors = FALSE
+  ),
+  data.frame(
+    Name = "ICONIQ Growth",
+    Contact_Name = "",
+    Email = "info@iconiqgrowth.com",
+    Status = "3-Target",
+    Type = "2-Multistage Lead",
+    Fund_Description = "$15B+ growth investor, enterprise software/AI, Series B-D",
+    Notes = "",
+    Additional_Context = "",
+    Location = "San Francisco, CA",
+    stringsAsFactors = FALSE
+  ),
+  data.frame(
+    Name = "Sutter Hill Ventures",
+    Contact_Name = "",
+    Email = "info@sutterhillventures.com",
+    Status = "3-Target",
+    Type = "1-Dream Lead",
+    Fund_Description = "$2B+ early-stage, enterprise/AI, company-creation focus",
+    Notes = "",
+    Additional_Context = "",
+    Location = "Palo Alto, CA",
+    stringsAsFactors = FALSE
+  ),
+  data.frame(
+    Name = "ICONIQ Capital",
+    Contact_Name = "",
+    Email = "investments@iconiqcapital.com",
+    Status = "3-Target",
+    Type = "6-Growth Stage",
+    Fund_Description = "Family office/growth platform, late-stage tech and AI",
+    Notes = "",
+    Additional_Context = "",
+    Location = "San Francisco, CA",
+    stringsAsFactors = FALSE
+  ),
+  data.frame(
+    Name = "Alkeon Capital",
+    Contact_Name = "",
+    Email = "info@alkeoncapital.com",
+    Status = "3-Target",
+    Type = "6-Growth Stage",
+    Fund_Description = "$50B+ crossover, late-stage software/AI",
+    Notes = "",
+    Additional_Context = "",
+    Location = "New York, NY",
+    stringsAsFactors = FALSE
+  )
+)
+
+investor_database <- dplyr::bind_rows(investor_database, aevius_additions)
+```
+
+
+```{r aevius_abstract_update, echo=FALSE}
+abstract_update <- data.frame(
+  Name = "Abstract VC",
+  Contact_Name = "Andrei Kozyrev",
+  Email = "andrei@abstract.vc",
+  Status = "1-Hot",
+  Type = "3-Seed Lead",
+  Fund_Description = "Seed-focused fund, generalist with strong operator network; SF-based",
+  Notes = "8/8-8/19: Reconnected and held intro call; strong technical interest. In-person coffee/lunch in SF (8/18–8/22) planned. Discussed Aevius GTM: hospital-wide multimodal patient embeddings; HIPAA-safe embedding exchange; federated data broker; later clinical apps via partners.  8/20: Sent competitive landscape: data brokers (IQVIA, Komodo, Dandelion, OMNY, Truveta), infra (Datavant, HealthVerity), specialized (Flatiron, Tempus, TriNetX/Paradigm). Differentiation: no record movement; local multimodal embeddings; only vectors leave hospital. Benefits: no matching needed (perfect similarity), disease progression as vector math, cross-modality, de-identified yet rich. Shared quadrant stance figure; plan to sync mid-September in SF.",
+  Additional_Context = "Rowland personal connection; quick response; scheduling in-person follow-up in SF",
+  Location = "San Francisco, CA",
+  stringsAsFactors = FALSE
+)
+
+investor_database <- dplyr::bind_rows(investor_database, abstract_update)
+```
